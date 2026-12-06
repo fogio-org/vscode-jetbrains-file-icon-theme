@@ -98,6 +98,7 @@
   "main": "./src/extension.js",
   "scripts": {
     "preview": "node scripts/generate-previews.js",
+    "preview:diff": "node scripts/generate-icon-diff.js",
     "validate:manifest": "node scripts/validate-manifest.js",
     "validate": "node scripts/validate-icon-themes.js",
     "package": "vsce package",

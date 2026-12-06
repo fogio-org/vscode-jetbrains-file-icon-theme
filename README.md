@@ -118,6 +118,20 @@ Also, there are some additional settings that you can apply both in the Settings
 "terminal.integrated.fontSize": 13,
 ```
 
+## Comparing theme versions
+
+Run the icon diff with any two Git commits, branches, or tags. For example, to compare the current `master` with PR #23:
+
+```sh
+npm ci
+git fetch origin refs/heads/master:refs/remotes/origin/master refs/pull/23/head:refs/icon-diff/pr-23
+npm run preview:diff -- origin/master refs/icon-diff/pr-23 icon-diff.png
+```
+
+The PNG shows changed SVG and PNG files and changes to explicit icon associations. File names and extensions also appear when their icon changes at the same path. Light and dark changes share one card, with before and after icons for each changed variant. A dash means the icon or explicit association is absent on that side. Associations with the same before/after icons are grouped.
+
+On GitHub, CI validates the manifest and themes and packages the VSIX using a read-only token. After CI completes, the default-branch workflow compares the PR head with its target branch and updates one `github-actions[bot]` comment with the validation result and inline PNG. The report uses the repository's built-in token and serves the image from the `pr-icon-previews` branch. This also works for fork PRs once their CI runs.
+
 ## Credits
 
 I express my deep gratitude to the JetBrains team for their work. Here are links to open resources used to create this theme:

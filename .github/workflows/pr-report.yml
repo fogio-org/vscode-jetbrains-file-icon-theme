@@ -1,0 +1,240 @@
+name: PR report
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  preview:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      head: ${{ steps.pr.outputs.head }}
+      changes: ${{ steps.preview.outputs.changes }}
+    steps:
+      - name: Identify the pull request from GitHub metadata
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run='.workflow_run'
+          workflow_path=$(jq -r "$run.path" "$GITHUB_EVENT_PATH")
+          if [[ "${workflow_path%%@*}" != '.github/workflows/ci.yml' ]]; then
+            exit 0
+          fi
+
+          owner=$(jq -er "$run.head_repository.owner.login" "$GITHUB_EVENT_PATH")
+          branch=$(jq -er "$run.head_branch" "$GITHUB_EVENT_PATH")
+          repo_id=$(jq -er "$run.head_repository.id" "$GITHUB_EVENT_PATH")
+          head=$(jq -er "$run.head_sha" "$GITHUB_EVENT_PATH")
+          numbers=$(jq -c "$run.pull_requests | map(.number)" "$GITHUB_EVENT_PATH")
+
+          # GitHub can leave workflow_run.pull_requests empty for fork PRs.
+          matches=$(gh api --paginate --slurp --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f "head=$owner:$branch" -F per_page=100 |
+            jq -c --arg head "$head" --arg branch "$branch" \
+              --argjson repo_id "$repo_id" --argjson numbers "$numbers" '
+                add | map(select(
+                  .head.sha == $head and .head.ref == $branch and .head.repo.id == $repo_id
+                  and ($numbers == [] or (.number as $number | $numbers | index($number) != null))
+                ))')
+          if [[ "$(jq 'length' <<< "$matches")" != 1 ]]; then
+            echo "The CI run has no unique open PR at its head commit."
+            exit 0
+          fi
+          jq -r '.[0] | "number=\(.number)\nbase=\(.base.sha)\nhead=\(.head.sha)"' <<< "$matches" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.number != ''
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        if: steps.pr.outputs.number != ''
+        with:
+          node-version: '20'
+
+      - name: Render changed icons from Git blobs
+        id: preview
+        if: steps.pr.outputs.number != ''
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+          BASE: ${{ steps.pr.outputs.base }}
+          HEAD: ${{ steps.pr.outputs.head }}
+        run: |
+          # Only the default-branch checkout supplies executable code and dependencies.
+          npm ci --ignore-scripts --no-audit --no-fund
+          git fetch --no-tags --depth=1 origin "$BASE" "refs/pull/$PR/head:refs/icon-diff/head"
+          if [[ "$(git rev-parse refs/icon-diff/head)" != "$HEAD" ]]; then
+            echo "The PR moved while the preview was queued."
+            exit 0
+          fi
+          changes=$(node scripts/generate-icon-diff.js "$BASE" "$HEAD" "$RUNNER_TEMP/icon-diff.png")
+          echo "changes=$changes" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.preview.outputs.changes != '' && steps.preview.outputs.changes != '0'
+        with:
+          name: icon-diff
+          path: ${{ runner.temp }}/icon-diff.png
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: preview
+    if: always() && needs.preview.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: pr-report-${{ needs.preview.outputs.pr }}
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    env:
+      PR: ${{ needs.preview.outputs.pr }}
+      HEAD: ${{ needs.preview.outputs.head }}
+      CHANGES: ${{ needs.preview.outputs.changes }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+    steps:
+      - uses: actions/download-artifact@v4
+        if: needs.preview.result == 'success' && needs.preview.outputs.changes != '' && needs.preview.outputs.changes != '0'
+        with:
+          name: icon-diff
+          path: ${{ runner.temp }}/pr-preview
+
+      - name: Update the PR report
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          current=$(gh api "$repo/pulls/$PR")
+          if ! jq -e --arg head "$HEAD" \
+            '.state == "open" and .head.sha == $head' <<< "$current" >/dev/null; then
+            echo "The PR changed while this report was queued."
+            exit 0
+          fi
+
+          jobs=$(gh api --paginate --slurp "$repo/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs")
+          status() {
+            jq -r --arg name "$1" '[.[].jobs[] | select(.name == "validate") |
+              .steps[] | select(.name == $name) | .conclusion][0] // "unavailable"' <<< "$jobs"
+          }
+
+          marker='<!-- icon-theme-pr-report -->'
+          body="$RUNNER_TEMP/pr-comment.md"
+          {
+            echo "$marker"
+            echo "### CI: $CONCLUSION"
+            echo
+            echo "- Manifest validation: $(status 'Validate extension manifest')"
+            echo "- Icon theme validation: $(status 'Validate icon themes')"
+            echo "- VSIX smoke test: $(status 'Build VSIX (smoke test)')"
+            echo
+            echo "[Workflow run and validation logs]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT)"
+            echo
+            echo "### Icon theme diff"
+            echo
+          } > "$body"
+
+          png="$RUNNER_TEMP/pr-preview/icon-diff.png"
+          image_error=0
+          if [[ "$CHANGES" == 0 ]]; then
+            echo "No icon changes." >> "$body"
+          elif [[ -f "$png" && ! -L "$png" ]] &&
+            [[ "$(wc -c < "$png")" -le 10485760 ]] &&
+            [[ "$(od -An -N8 -tx1 "$png" | tr -d ' \n')" == 89504e470d0a1a0a ]]; then
+            branch=pr-icon-previews
+            asset="previews/pr-$PR.png"
+            # GitHub Actions artifacts are downloads. Raw URLs let Markdown display the PNG inline.
+            if ! gh api "$repo/git/ref/heads/$branch" >/dev/null 2>&1; then
+              gh api --method POST "$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$GITHUB_SHA" >/dev/null ||
+                gh api "$repo/git/ref/heads/$branch" >/dev/null
+            fi
+            content="$RUNNER_TEMP/pr-preview.b64"
+            base64 < "$png" | tr -d '\n' > "$content"
+            for delay in 1 2 4; do
+              blob=$(gh api --method GET "$repo/contents/$asset" -f "ref=$branch" --jq .sha 2>/dev/null || true)
+              if commit=$(jq -n --rawfile content "$content" --arg branch "$branch" --arg sha "$blob" \
+                --arg message "Update icon preview for PR #$PR" \
+                '{branch: $branch, message: $message, content: $content} + (if $sha == "" then {} else {sha: $sha} end)' |
+                gh api --method PUT "$repo/contents/$asset" --input - --jq .commit.sha); then
+                break
+              fi
+              sleep "$delay"
+            done
+            if [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "![Changed icons before and after](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$commit/$asset)" >> "$body"
+            else
+              echo "The preview image could not be published." >> "$body"
+              image_error=1
+            fi
+          else
+            echo "The preview image could not be generated." >> "$body"
+            echo "[Preview workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> "$body"
+            image_error=1
+          fi
+
+          comment=$(gh api --paginate --slurp "$repo/issues/$PR/comments" |
+            jq -r --arg marker "$marker" 'add | map(select(
+              .user.login == "github-actions[bot]" and (.body | startswith($marker))
+            )) | first | .id // empty')
+          if [[ -n "$comment" ]]; then
+            gh api --method PATCH "$repo/issues/comments/$comment" -F "body=@$body" >/dev/null
+          else
+            gh api --method POST "$repo/issues/$PR/comments" -F "body=@$body" >/dev/null
+          fi
+          exit "$image_error"
+
+  approve:
+    needs: preview
+    if: >-
+      always() && needs.preview.outputs.pr != '' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Check existing Fogio bot credentials
+        id: bot
+        env:
+          APP_ID: ${{ secrets.FOGIO_BOT_APP_ID }}
+          APP_KEY: ${{ secrets.FOGIO_BOT_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$APP_ID" && -n "$APP_KEY" ]]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/create-github-app-token@v1
+        id: token
+        if: steps.bot.outputs.configured == 'true'
+        with:
+          app-id: ${{ secrets.FOGIO_BOT_APP_ID }}
+          private-key: ${{ secrets.FOGIO_BOT_PRIVATE_KEY }}
+
+      - name: Preserve Fogio bot approval for repository branches
+        if: steps.token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PR: ${{ needs.preview.outputs.pr }}
+          HEAD: ${{ needs.preview.outputs.head }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          if gh api "$repo" | jq -e --arg head "$HEAD" --arg repo "$GITHUB_REPOSITORY" \
+            '.state == "open" and .head.sha == $head and .head.repo.full_name == $repo' >/dev/null; then
+            gh api --method POST "$repo/reviews" -f event=APPROVE -f "commit_id=$HEAD" \
+              -f body='Automated approval — CI validation passed.' >/dev/null
+          fi
