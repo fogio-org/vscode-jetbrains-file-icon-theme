@@ -10,7 +10,7 @@
             "iconPath": "./icons/folder/folder_database_light.svg"
         },
         "folder_docs_light": {
-            "iconPath": "./icons/folder/folder_resources_root_light.svg"
+            "iconPath": "./icons/folder/folder_docs_light.svg"
         },
         "folder_framework_light": {
             "iconPath": "./icons/folder/folder_framework_light.svg"
@@ -34,7 +34,7 @@
             "iconPath": "./icons/folder/folder_project_light.svg"
         },
         "folder_resources_light": {
-            "iconPath": "./icons/folder/folder_resources_root_light.svg"
+            "iconPath": "./icons/folder/folder_resources_light.svg"
         },
         "folder_run_light": {
             "iconPath": "./icons/folder/folder_run_light.svg"
@@ -349,7 +349,7 @@
             "iconPath": "./icons/file/jupyter.svg"
         },
         "file_mdx_light": {
-            "iconPath": "./icons/file/markdown.svg"
+            "iconPath": "./icons/file/mdx.svg"
         },
         "file_erlang_light": {
             "iconPath": "./icons/file/erlang.svg"

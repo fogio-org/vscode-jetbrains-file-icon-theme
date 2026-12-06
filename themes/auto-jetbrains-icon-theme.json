@@ -10,7 +10,7 @@
             "iconPath": "./icons/folder/folder_database_dark.svg"
         },
         "folder_docs": {
-            "iconPath": "./icons/folder/folder_resources_root_dark.svg"
+            "iconPath": "./icons/folder/folder_docs_dark.svg"
         },
         "folder_framework": {
             "iconPath": "./icons/folder/folder_framework_dark.svg"
@@ -34,7 +34,7 @@
             "iconPath": "./icons/folder/folder_project_dark.svg"
         },
         "folder_resources": {
-            "iconPath": "./icons/folder/folder_resources_root_dark.svg"
+            "iconPath": "./icons/folder/folder_resources_dark.svg"
         },
         "folder_run": {
             "iconPath": "./icons/folder/folder_run_dark.svg"
@@ -259,7 +259,7 @@
             "iconPath": "./icons/file/anyType_dark.svg"
         },
         "file_svelte": {
-            "iconPath": "./icons/file/svelte_dark.svg"
+            "iconPath": "./icons/file/svelte.svg"
         },
         "file_rust": {
             "iconPath": "./icons/file/rustFile_dark.svg"
@@ -319,7 +319,7 @@
             "iconPath": "./icons/file/swift_dark.svg"
         },
         "file_clojure": {
-            "iconPath": "./icons/file/clojure_dark.svg"
+            "iconPath": "./icons/file/clojure.svg"
         },
         "file_ml": {
             "iconPath": "./icons/file/ocaml_dark.svg"
@@ -346,16 +346,16 @@
             "iconPath": "./icons/file/application_dark.svg"
         },
         "file_jupyter": {
-            "iconPath": "./icons/file/jupyter_dark.svg"
+            "iconPath": "./icons/file/jupyter.svg"
         },
         "file_mdx": {
-            "iconPath": "./icons/file/markdown_dark.svg"
+            "iconPath": "./icons/file/mdx.svg"
         },
         "file_erlang": {
             "iconPath": "./icons/file/erlang_dark.svg"
         },
         "file_lua": {
-            "iconPath": "./icons/file/lua_dark.svg"
+            "iconPath": "./icons/file/lua.svg"
         },
         "file_haskell": {
             "iconPath": "./icons/file/haskell_dark.svg"
@@ -424,7 +424,7 @@
             "iconPath": "./icons/folder/folder_database_light.svg"
         },
         "folder_docs_light": {
-            "iconPath": "./icons/folder/folder_resources_root_light.svg"
+            "iconPath": "./icons/folder/folder_docs_light.svg"
         },
         "folder_framework_light": {
             "iconPath": "./icons/folder/folder_framework_light.svg"
@@ -448,7 +448,7 @@
             "iconPath": "./icons/folder/folder_project_light.svg"
         },
         "folder_resources_light": {
-            "iconPath": "./icons/folder/folder_resources_root_light.svg"
+            "iconPath": "./icons/folder/folder_resources_light.svg"
         },
         "folder_run_light": {
             "iconPath": "./icons/folder/folder_run_light.svg"
@@ -763,7 +763,7 @@
             "iconPath": "./icons/file/jupyter.svg"
         },
         "file_mdx_light": {
-            "iconPath": "./icons/file/markdown.svg"
+            "iconPath": "./icons/file/mdx.svg"
         },
         "file_erlang_light": {
             "iconPath": "./icons/file/erlang.svg"
