@@ -8,7 +8,7 @@
 - Map 174 more file extensions and 133 more file names across the Auto, Dark, and Light themes.
 - Fix the `dune-project` file name mapping in the Dark theme.
 
-by rokartur
+#23 by rokartur
 
 ## 1.10.0
 
